@@ -6,7 +6,7 @@
 <title>My bookshelf</title>
 <link rel="artifact-thumbnail" href="thumb.png">
 <link rel="artifact-thumbnail" href="thumb-dark.png" media="(prefers-color-scheme: dark)">
-<meta name="claude:search" content="A personal 3D bookshelf that shows your own books as coloured book blocks standing on wooden shelves, turning as you move the mouse, grouped into Reading now, Read and Want to read. Add books one at a time, paste a list, or import a Goodreads CSV export, then click a spine to see or edit its details. Also known as a reading log, virtual library or book collection shelf.">
+<meta name="claude:search" content="A personal library shown as a 3D reading room with a wooden bookcase, armchair, lamp and window, where your own books stand as spines you can walk up to and click. Also has a shelf view with coloured book blocks grouped into Reading now, Read and Want to read. Add books one at a time, paste a list, or import a Goodreads CSV export, then click a spine to see or edit its details. Also known as a reading log, virtual library or book collection shelf.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -56,6 +56,18 @@ section h2 span{font:500 15px Inter,sans-serif;color:var(--soft)}
 .flat .slot{perspective:none}.flat .bk .f{display:none}
 .flat .slot:hover .bk{transform:translateY(-8px)}
 .dh{display:flex;gap:18px;align-items:flex-end}
+#room{position:relative;height:clamp(420px,74vh,780px);border-radius:14px;overflow:hidden;background:#2b1d0c;margin:10px 0 8px}
+#room canvas{display:block;width:100%;height:100%;outline:none}
+#room canvas:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
+[hidden]{display:none!important}
+#rmsg{position:absolute;inset:0;pointer-events:none;display:grid;place-items:center;padding:20px;text-align:center;color:#f4e7c9;font-weight:500}
+#tip{position:absolute;pointer-events:none;background:#fffaf0;color:#1d1406;padding:6px 10px;border-radius:8px;font-size:14px;line-height:1.3;max-width:260px;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+#tip i{display:block;font-style:normal;color:#5a4520;font-size:13px}
+.rbar{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;pointer-events:none}
+.rbar>*{pointer-events:auto}
+.rbar button{background:rgba(20,12,0,.72);color:#fff;border-color:rgba(255,255,255,.5);min-height:40px}
+.rbar span{background:rgba(20,12,0,.6);color:#f4e7c9;font-size:13px;padding:6px 12px;border-radius:999px}
+.tools select#view{flex:0 1 160px}
 #cover{flex:none;display:grid;align-content:space-between;width:110px;aspect-ratio:2/3;padding:12px 10px 10px 16px;border-radius:2px 6px 6px 2px;
  background:var(--cc);color:var(--ck);box-shadow:inset 6px 0 0 rgba(0,0,0,.2),0 10px 20px rgba(0,0,0,.28);font:700 14px/1.15 Fraunces,Georgia,serif;overflow:hidden}
 #cover i{font:500 12px/1.2 Inter,sans-serif;font-style:normal;opacity:.9}
@@ -109,12 +121,16 @@ fieldset{border:0;padding:0;margin:0}legend{font-weight:600;font-size:14px;margi
    <option value="color">By colour</option>
    <option value="pages">Longest first</option>
   </select>
-  <button type="button" id="viewBtn" aria-pressed="false">Flat view</button>
+  <select id="view" aria-label="View"><option value="room">3D room</option><option value="shelf">Shelves</option><option value="flat">Flat</option></select>
  </div>
  <p id="note" role="status"></p>
 </div></header>
 
-<main class="band"><div class="wrap" id="shelves"></div></main>
+<main class="band"><div class="wrap">
+ <div id="room" hidden><div id="rmsg">Setting up the room…</div><div id="tip" hidden></div>
+  <div class="rbar"><button type="button" id="homeBtn">Back to the doorway</button><span id="rhint">Drag to look around · scroll or pinch to walk · click a book</span></div></div>
+ <div id="shelves"></div>
+</div></main>
 
 <dialog id="bookDlg">
  <form id="bookForm" method="dialog">
@@ -168,7 +184,8 @@ const hash=s=>{let h=2166136261;for(const c of s)h=Math.imul(h^c.charCodeAt(0),1
 const lum=x=>{const n=parseInt(x.slice(1),16);return(.299*(n>>16)+.587*(n>>8&255)+.114*(n&255))/255};
 const key=b=>((b.title||'')+'|'+(b.author||'')).toLowerCase().trim();
 const rm=matchMedia('(prefers-reduced-motion: reduce)');
-let flat=false;try{flat=localStorage.getItem('bookshelf.view')==='flat'}catch{}
+let view='room';try{const v=localStorage.getItem('bookshelf.view');view=v==='flat'?'flat':v==='3d'||v==='shelf'?'shelf':'room'}catch{}
+let flat=view==='flat';
 let books=[],store=null,canWrite=true,loaded=false,editing=null,lastDel=null,toastT=0;
 
 function look(b){
@@ -217,8 +234,11 @@ function render(){
  $('stats').textContent=!loaded&&!all.length?'Opening your shelf…':
   `${all.length} book${all.length===1?'':'s'} · ${read.length} read`+(pages?` · ${pages.toLocaleString()} pages read`:'');
  for(const id of['addBtn','impBtn'])$(id).hidden=!canWrite;
- document.body.classList.toggle('flat',flat||books.length>300);
- $('viewBtn').textContent=flat?'3D view':'Flat view';$('viewBtn').setAttribute('aria-pressed',String(flat));
+ flat=view==='flat';$('view').value=view;
+ document.body.classList.toggle('flat',flat||(view==='shelf'&&books.length>300));
+ const inRoom=view==='room'&&all.length>0;
+ $('room').hidden=!inRoom;$('shelves').hidden=inRoom;
+ if(inRoom)drawRoom(q);else window.Room?.pause(true);
  if(!all.length){
   const ghost=[34,28,44,30,38,26,40].map((w,i)=>`<div class="slot"><span class="bk" style="width:${w}px;height:${180+i*7%36}px"></span></div>`).join('');
   $('shelves').innerHTML=`<section><div class="shelf ghost" aria-hidden="true">${ghost}</div>`+
@@ -335,11 +355,42 @@ $('copyBtn').addEventListener('click',async()=>{
  catch{note('Your browser blocked copying here.')}
 });
 
-$('bookDlg').addEventListener('close',()=>{for(const x of document.querySelectorAll('.bk.out'))x.classList.remove('out')});
-$('viewBtn').addEventListener('click',()=>{flat=!flat;try{localStorage.setItem('bookshelf.view',flat?'flat':'3d')}catch{}render()});
+$('bookDlg').addEventListener('close',()=>{for(const x of document.querySelectorAll('.bk.out'))x.classList.remove('out');window.Room?.release()});
+$('view').addEventListener('change',()=>{view=$('view').value;try{localStorage.setItem('bookshelf.view',view)}catch{}render()});
+$('homeBtn').addEventListener('click',()=>window.Room?.reset());
+const surname=b=>(b.author||'').replace(/,?\s+(jr|sr|ii|iii|iv)\.?$/i,'').trim().split(/\s+/).pop()||'';
+let roomState='';
+function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.body.appendChild(s)})}
+async function ensureRoom(){
+ if(roomState==='ready')return true;if(roomState==='loading'||roomState==='failed')return false;
+ roomState='loading';
+ try{
+  const c=document.createElement('canvas');if(!(c.getContext('webgl2')||c.getContext('webgl')))throw new Error('webgl');
+  if(!window.THREE)await loadScript('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js');
+  if(!window.Room)await loadScript('room.js');
+  try{await Promise.all(['700 40px Fraunces','500 24px Inter'].map(f=>document.fonts.load(f)))}catch{}
+  window.Room.mount($('room'),{
+   onPick:b=>openBook(b),
+   onHover:b=>{const t=$('tip');t.hidden=!b;if(b){t.textContent=b.title;if(b.author){const i=document.createElement('i');i.textContent=b.author;t.append(i)}}},
+   onHoverMove:(x,y)=>{const t=$('tip'),W=$('room').clientWidth;t.style.left=Math.min(x+14,W-t.offsetWidth-8)+'px';t.style.top=Math.max(y-t.offsetHeight-12,8)+'px'}
+  });
+  $('rmsg').hidden=true;roomState='ready';render();return true;
+ }catch(e){roomState='failed';$('rmsg').hidden=false;$('rmsg').textContent='The 3D room couldn’t load on this device. Choose Shelves or Flat in the view menu.';return false}
+}
+function drawRoom(q){
+ if(roomState!=='ready'){ensureRoom();return}
+ window.Room.pause(false);
+ const r=document.documentElement.dataset.theme,night=r?r==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+ const secs=ORDER.map(([s,name])=>({name,books:sorted(books.filter(b=>(b.status||'read')===s))}));
+ const res=window.Room.update(secs,{look,surname,q,match:b=>key(b).includes(q),night});
+ if(res.unplaced)note(`${res.unplaced} books don’t fit in the room. Switch to Shelves to see them all.`);
+ $('rhint').textContent=q?`${books.filter(b=>key(b).includes(q)).length} matching books stick out from the shelf`:'Drag to look around · scroll or pinch to walk · click a book';
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>render());
+new MutationObserver(()=>render()).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 let raf=0,mx=0;
 addEventListener('pointermove',e=>{
- if(e.pointerType!=='mouse'||rm.matches||flat)return;mx=e.clientX;
+ if(e.pointerType!=='mouse'||rm.matches||view!=='shelf')return;mx=e.clientX;
  if(!raf)raf=requestAnimationFrame(()=>{raf=0;document.documentElement.style.setProperty('--tx',Math.round((mx/innerWidth-.5)*180)+'px')});
 });
 render();

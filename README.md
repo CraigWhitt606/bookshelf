@@ -7,6 +7,12 @@ grouped into **Reading now**, **Read** and **Want to read**.
 
 ## Features
 
+- **3D room view** (the default): a 10 × 10 ft reading room with a wooden bookcase, armchair,
+  floor lamp, rug and window. Your books stand on the shelves with their titles on the spines,
+  grouped under brass plaques. Drag to look around, scroll or pinch to walk, click a book to
+  pull it out and open it. A second bookcase appears on the left wall when the first is full.
+  The room is lit for night when your device is in dark mode. Built with three.js (r147),
+  loaded only when the room is shown; `room.js` holds the scene.
 - Books are 3D blocks with a page edge and covers; the shelf turns as you move the mouse.
   A **Flat view** button switches to a flat look (also used automatically past 300 books
   and with reduced motion).
@@ -19,7 +25,7 @@ grouped into **Reading now**, **Read** and **Want to read**.
 
 ## Running it
 
-It is a single `index.html` with no build step. Open it in a browser.
+It is `index.html` plus `room.js`, with no build step. Open `index.html` in a browser.
 
 When it runs as a Claude artifact, books are saved in the artifact's database. Anywhere
 else (opened as a file, or on GitHub Pages), it falls back to saving in the browser's
